@@ -1,0 +1,23 @@
+# Virtual machine images
+*.ova
+*.ovf
+*.vdi
+*.vmdk
+*.vbox
+*.vbox-prev
+*.iso
+
+# Secrets and credentials
+.env
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Editor and OS files
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
