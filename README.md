@@ -32,7 +32,7 @@ Thực hiện trên cả ba máy Ubuntu:
 sudo apt update
 sudo apt install -y git
 git clone https://github.com/n0thing2c/SDN-Project.git
-cd ovn-sdn-lab
+cd SDN-Project
 ```
 
 Thay `<username>` bằng username GitHub của chủ repository. Nếu repository là Private, cần xác thực bằng tài khoản đã được cấp quyền truy cập.

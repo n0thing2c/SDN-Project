@@ -1,0 +1,499 @@
+
+\chapter{Part 2 -- Logical Switch và Geneve Overlay}
+
+\section{Mục tiêu}
+
+Xây dựng mạng overlay kết nối hai workload nằm trên 
+hai host khác nhau thông qua logical switch của OVN 
+và Geneve tunnel. Phân tích cấu trúc gói tin Geneve,
+đối chiếu VNI và logical port keys với Southbound 
+Database, đồng thời kiểm chứng ảnh hưởng của 
+encapsulation overhead đến MTU.
+
+\section{Helper script tạo workload}
+
+Trong bài thực hành, các workload được mô phỏng bằng 
+Linux network namespace thay vì sử dụng máy ảo riêng.
+
+Script \texttt{add-vm.sh} thực hiện các công việc:
+
+\begin{itemize}
+    \item Tạo network namespace cho workload.
+    \item Tạo internal interface trên integration bridge
+    \texttt{br-int}.
+    \item Gán \texttt{external\_ids:iface-id} để liên kết
+    interface với logical port trong OVN.
+    \item Cấu hình địa chỉ MAC, IP, MTU và default gateway.
+\end{itemize}
+
+Script được lưu trong thư mục 
+\texttt{scripts/part2/} của repository GitHub.
+
+\section{Tạo logical switch và logical ports}
+
+Trên central, tạo logical switch \texttt{ls1}
+và hai logical port tương ứng với vm1 và vm2.
+
+\begin{lstlisting}
+sudo ovn-nbctl ls-add ls1
+
+sudo ovn-nbctl lsp-add ls1 ls1-vm1
+sudo ovn-nbctl lsp-set-addresses ls1-vm1 \
+ "00:00:00:00:01:10 10.0.1.10"
+sudo ovn-nbctl lsp-set-port-security ls1-vm1 \
+ "00:00:00:00:01:10 10.0.1.10"
+
+sudo ovn-nbctl lsp-add ls1 ls1-vm2
+sudo ovn-nbctl lsp-set-addresses ls1-vm2 \
+ "00:00:00:00:01:20 10.0.1.20"
+sudo ovn-nbctl lsp-set-port-security ls1-vm2 \
+ "00:00:00:00:01:20 10.0.1.20"
+\end{lstlisting}
+
+Thông tin các workload được trình bày trong
+Bảng~\ref{tab:part2-workloads}.
+
+\begin{table}[H]
+    \centering
+    \caption{Thông tin workload trong logical switch ls1}
+    \label{tab:part2-workloads}
+    \small
+    \begin{tabular}{|c|c|c|c|}
+        \hline
+        \textbf{Workload} & \textbf{Host}
+        & \textbf{Logical port} & \textbf{IP} \\
+        \hline
+        vm1 & host1 & ls1-vm1 & 10.0.1.10/24 \\
+        \hline
+        vm2 & host2 & ls1-vm2 & 10.0.1.20/24 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Port security giới hạn địa chỉ MAC và IP hợp lệ
+của từng logical port, giúp ngăn chặn workload
+sử dụng địa chỉ không được cấu hình.
+
+\section{Tạo workload trên các host}
+
+Trên host1, tạo workload vm1:
+
+\begin{lstlisting}
+sudo ./add-vm.sh vm1 ls1-vm1 \
+ 00:00:00:00:01:10 10.0.1.10/24 10.0.1.1
+\end{lstlisting}
+
+Trên host2, tạo workload vm2:
+
+\begin{lstlisting}
+sudo ./add-vm.sh vm2 ls1-vm2 \
+ 00:00:00:00:01:20 10.0.1.20/24 10.0.1.1
+\end{lstlisting}
+
+Hai workload thuộc cùng logical switch \texttt{ls1}
+và cùng subnet \texttt{10.0.1.0/24}, mặc dù được
+triển khai trên hai host khác nhau.
+
+Default gateway được cấu hình trước để phục vụ
+Part 3. Trong Part 2, hai workload giao tiếp trực
+tiếp thông qua logical switch nên chưa cần logical router.
+
+\section{Kiểm tra kết nối và bắt gói tin Geneve}
+
+Trên host1, sử dụng lệnh ping để kiểm tra kết nối
+từ vm1 đến vm2:
+
+\begin{lstlisting}
+sudo ip netns exec vm1 ping -c 3 10.0.1.20
+\end{lstlisting}
+
+Kết quả thực nghiệm cho thấy vm1 có thể giao tiếp
+với vm2 thông qua mạng overlay.
+
+Để quan sát lưu lượng trên mạng underlay, sử dụng
+tcpdump trên interface \texttt{enp0s8} của host1:
+
+\begin{lstlisting}
+sudo tcpdump -i enp0s8 -nn -vv udp port 6081
+\end{lstlisting}
+
+Lưu các gói tin Geneve vào file PCAP để phân tích
+bằng Wireshark:
+
+\begin{lstlisting}
+sudo tcpdump -i enp0s8 -nn \
+ -w ~/geneve.pcap udp port 6081 -c 20
+\end{lstlisting}
+
+Trong quá trình bắt gói tin, thực hiện ping từ vm1
+đến vm2 trên một terminal khác.
+
+File \texttt{geneve.pcap} được chuyển về Windows
+và mở bằng Wireshark với bộ lọc:
+
+\begin{lstlisting}
+geneve && icmp
+\end{lstlisting}
+
+\section{Checkpoint 2}
+
+\subsection{Phân tích Geneve Header bằng Wireshark}
+
+Chọn gói ICMP Echo Request từ vm1 đến vm2,
+sau đó mở rộng Geneve Header và Geneve Options
+trong Wireshark.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]
+    {figures/part2/part2-01-geneve-header.png}
+    \caption{Geneve Header và OVN Options trong Wireshark}
+    \label{fig:part2-geneve-header}
+\end{figure}
+
+Quan sát Hình~\ref{fig:part2-geneve-header},
+các trường quan trọng trong Geneve Header được
+tổng hợp trong bảng sau:
+
+\begin{table}[H]
+    \centering
+    \caption{Các trường Geneve Header thu được}
+    \label{tab:part2-geneve-header}
+    \small
+    \begin{tabular}{|p{0.28\textwidth}|
+                     p{0.17\textwidth}|
+                     p{0.43\textwidth}|}
+        \hline
+        \textbf{Trường} & \textbf{Giá trị}
+        & \textbf{Ý nghĩa} \\
+        \hline
+        Version & 0 & Phiên bản Geneve \\
+        \hline
+        Flags & 0x40 & Có Critical Options \\
+        \hline
+        Protocol Type & 0x6558
+        & Đóng gói Ethernet frame \\
+        \hline
+        VNI & 0x000001
+        & Định danh logical datapath \\
+        \hline
+        Option Class & 0x0102
+        & Metadata dành cho OVN \\
+        \hline
+        Option Type & 0x80
+        & Critical Option \\
+        \hline
+        Options Length & 8 bytes
+        & Option header và option data \\
+        \hline
+        Option Data & 00010002
+        & Chứa ingress và egress port keys \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Option Data có kích thước 4 byte. Trong cấu trúc
+metadata của OVN, 16 bit đầu gồm một bit dành riêng
+và 15 bit biểu diễn logical ingress port key.
+16 bit cuối biểu diễn logical egress port key.
+
+Với gói tin đang phân tích:
+
+\[
+\underbrace{\texttt{0001}}_{\text{Ingress port key}}
+\quad
+\underbrace{\texttt{0002}}_{\text{Egress port key}}
+\]
+
+Do đó:
+
+\begin{itemize}
+    \item Logical ingress port key có giá trị 1.
+    \item Logical egress port key có giá trị 2.
+\end{itemize}
+
+\subsection{Đối chiếu VNI và port keys với Southbound Database}
+
+Trên central, truy vấn các bảng
+\texttt{Datapath\_Binding} và
+\texttt{Port\_Binding} để xác định tunnel keys
+được OVN cấp phát.
+
+\begin{lstlisting}
+sudo ovn-sbctl \
+ --columns=external_ids,tunnel_key \
+ list Datapath_Binding
+
+sudo ovn-sbctl \
+ --columns=logical_port,tunnel_key,chassis \
+ list Port_Binding
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]
+    {figures/part2/part2-02-tunnel-keys.png}
+    \caption{Datapath tunnel key và logical port keys
+    trong Southbound Database}
+    \label{fig:part2-tunnel-keys}
+\end{figure}
+
+Từ kết quả trong Hình~\ref{fig:part2-tunnel-keys},
+có thể đối chiếu các giá trị trong Geneve Header
+với Southbound Database như sau:
+
+\begin{table}[H]
+    \centering
+    \caption{Đối chiếu Geneve metadata với tunnel keys}
+    \label{tab:part2-key-mapping}
+    \small
+    \begin{tabular}{|p{0.27\textwidth}|
+                     p{0.27\textwidth}|c|c|}
+        \hline
+        \textbf{Thành phần}
+        & \textbf{Geneve}
+        & \textbf{Tunnel key}
+        & \textbf{Kết quả} \\
+        \hline
+        Logical switch ls1
+        & VNI = 0x000001
+        & 1 & Khớp \\
+        \hline
+        Ingress port ls1-vm1
+        & 0x0001
+        & 1 & Khớp \\
+        \hline
+        Egress port ls1-vm2
+        & 0x0002
+        & 2 & Khớp \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Kết quả xác nhận rằng OVN sử dụng VNI để xác định
+logical datapath và Geneve Options để truyền thông tin
+logical ingress port và logical egress port giữa
+các chassis.
+
+Nhờ metadata này, chassis nhận có thể tiếp tục xử lý
+gói tin theo ngữ cảnh của logical network.
+
+\section{Trả lời câu hỏi thực hành}
+
+\subsection{Câu 1: Vai trò của Geneve Options và so sánh với VXLAN}
+
+\textbf{Why does the Geneve option matter here?
+Could plain VXLAN carry the same information?}
+
+Geneve Options cho phép OVN mang thêm metadata
+bên cạnh VNI khi truyền gói tin giữa các chassis.
+
+Trong thí nghiệm, VNI có giá trị 1 xác định logical
+switch ls1, trong khi Option Data 
+\texttt{00010002} chứa thông tin logical ingress port
+và logical egress port tương ứng với vm1 và vm2.
+
+VXLAN thông thường cũng cung cấp VNI để định danh
+mạng overlay. Tuy nhiên, VXLAN Header tiêu chuẩn
+không có trường options mở rộng tương đương
+để truyền trực tiếp các logical port keys này.
+
+Vì vậy, plain VXLAN không thể mang cùng bộ metadata
+theo cách mà OVN sử dụng Geneve trong bài thực hành.
+Geneve giúp duy trì ngữ cảnh xử lý của logical
+network khi gói tin di chuyển giữa các chassis.
+
+\subsection{Câu 2: Ảnh hưởng của Geneve overhead đến MTU}
+
+\textbf{Thử nghiệm với MTU bằng 1500 byte}
+
+Trên host1, thay đổi MTU của vm1 từ 1400 thành
+1500 byte, sau đó gửi ICMP với payload 1472 byte
+và bật chế độ không phân mảnh:
+
+\begin{lstlisting}
+sudo ip netns exec vm1 ip link set vm1 mtu 1500
+
+sudo ip netns exec vm1 ping \
+ -c 3 -M do -s 1472 10.0.1.20
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]
+    {figures/part2/part2-03-mtu1500.png}
+    \caption{Kết quả ping khi MTU của vm1 bằng 1500 byte}
+    \label{fig:part2-mtu1500}
+\end{figure}
+
+Kết quả trong Hình~\ref{fig:part2-mtu1500}
+cho thấy cả ba gói ping đều thất bại,
+với tỷ lệ mất gói là 100\%.
+
+Hệ thống trả về thông báo:
+
+\begin{lstlisting}
+Frag needed and DF set (mtu = 1442)
+ping: local error: message too long, mtu=1442
+\end{lstlisting}
+
+Nguyên nhân là gói IP ban đầu có kích thước:
+
+\[
+L_{\text{inner IP}} = 1472 + 8 + 20 = 1500
+\text{ byte}
+\]
+
+Trong đó:
+
+\begin{itemize}
+    \item ICMP payload: 1472 byte.
+    \item ICMP Header: 8 byte.
+    \item IPv4 Header: 20 byte.
+\end{itemize}
+
+Khi truyền qua Geneve tunnel, gói tin cần thêm
+các thành phần được trình bày trong
+Bảng~\ref{tab:part2-overhead}.
+
+\begin{table}[H]
+    \centering
+    \caption{Overhead của Geneve trong bài thực hành}
+    \label{tab:part2-overhead}
+    \begin{tabular}{|l|c|}
+        \hline
+        \textbf{Thành phần}
+        & \textbf{Kích thước (byte)} \\
+        \hline
+        Outer IPv4 Header & 20 \\
+        \hline
+        UDP Header & 8 \\
+        \hline
+        Geneve Base Header & 8 \\
+        \hline
+        Geneve OVN Option & 8 \\
+        \hline
+        Inner Ethernet Header & 14 \\
+        \hline
+        \textbf{Tổng overhead} & \textbf{58} \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Outer Ethernet Header không được tính vào overhead
+ở đây vì MTU của underlay giới hạn kích thước
+gói IP, không bao gồm Ethernet Header bên ngoài.
+
+Kích thước gói IP sau khi đóng gói sẽ là:
+
+\[
+L_{\text{outer IP}} = 1500 + 58 = 1558
+\text{ byte}
+\]
+
+Trong khi MTU của interface underlay chỉ bằng
+1500 byte. Gói tin sau khi đóng gói vượt quá
+giới hạn MTU và không thể được truyền nguyên vẹn
+khi không cho phép phân mảnh.
+
+Kích thước tối đa của gói IP bên trong tunnel
+theo cấu hình thực nghiệm là:
+
+\[
+MTU_{\text{effective}} = 1500 - 58
+= \boxed{1442\text{ byte}}
+\]
+
+Giá trị này khớp với MTU được báo trong
+thông báo lỗi của hệ thống.
+
+\bigskip
+
+\textbf{Khôi phục MTU về 1400 byte}
+
+Sau khi hoàn thành thí nghiệm trên, khôi phục
+MTU của vm1 về giá trị ban đầu và kiểm tra lại:
+
+\begin{lstlisting}
+sudo ip netns exec vm1 ip link set vm1 mtu 1400
+
+sudo ip netns exec vm1 ping \
+ -c 3 -M do -s 1372 10.0.1.20
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]
+    {figures/part2/part2-04-mtu1400.png}
+    \caption{Kết quả ping sau khi khôi phục MTU về 1400 byte}
+    \label{fig:part2-mtu1400}
+\end{figure}
+
+Kết quả trong Hình~\ref{fig:part2-mtu1400}
+cho thấy cả ba gói ping đều thành công,
+với tỷ lệ mất gói bằng 0\%.
+
+Kích thước gói tin sau khi đóng gói:
+
+\[
+L_{\text{outer IP}} = 1372 + 8 + 20 + 58
+= 1458\text{ byte}
+\]
+
+Do 1458 byte nhỏ hơn MTU của underlay là
+1500 byte, gói tin có thể được truyền qua
+Geneve tunnel mà không cần phân mảnh.
+
+\begin{table}[H]
+    \centering
+    \caption{So sánh kết quả thực nghiệm MTU}
+    \label{tab:part2-mtu-result}
+    \small
+    \begin{tabular}{|l|c|c|}
+        \hline
+        \textbf{Thông số}
+        & \textbf{MTU 1500}
+        & \textbf{MTU 1400} \\
+        \hline
+        ICMP payload & 1472 byte & 1372 byte \\
+        \hline
+        Inner IP packet & 1500 byte & 1400 byte \\
+        \hline
+        Outer IP packet (dự kiến)
+        & 1558 byte & 1458 byte \\
+        \hline
+        Số gói gửi & 3 & 3 \\
+        \hline
+        Số gói nhận & 0 & 3 \\
+        \hline
+        Packet loss & 100\% & 0\% \\
+        \hline
+        Kết quả & Thất bại & Thành công \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Thí nghiệm giải thích lý do helper script cấu hình
+MTU của workload bằng 1400 byte. Giá trị này
+dành đủ không gian cho Geneve encapsulation overhead
+và còn khoảng dự phòng so với giới hạn MTU
+của underlay trong mô hình hiện tại.
+
+\section{Kết luận Part 2}
+
+Nhóm đã xây dựng thành công mạng overlay kết nối
+vm1 và vm2 trên hai host khác nhau thông qua
+logical switch ls1 và Geneve tunnel.
+
+Kết quả phân tích Wireshark xác nhận VNI và logical
+port keys trong Geneve Header khớp với các tunnel
+keys được cấp phát trong Southbound Database.
+
+Thí nghiệm MTU cho thấy encapsulation overhead
+ảnh hưởng trực tiếp đến kích thước gói tin có thể
+truyền qua tunnel. Việc sử dụng MTU 1400 byte
+giúp duy trì kết nối ổn định trong cấu hình lab.
+
+Các yêu cầu của Checkpoint 2 đã được thực hiện,
+đồng thời MTU của vm1 đã được khôi phục về giá trị
+ban đầu để tiếp tục triển khai Part 3.
