@@ -1,0 +1,76 @@
+% !TeX program = xelatex
+\documentclass[11pt,a4paper,oneside]{report}
+\usepackage{fontspec}
+\IfFontExistsTF{DejaVu Serif}{\setmainfont{DejaVu Serif}}{\setmainfont{Cambria}}
+\IfFontExistsTF{DejaVu Sans}{\setsansfont{DejaVu Sans}}{\setsansfont{Calibri}}
+\IfFontExistsTF{DejaVu Sans Mono}
+  {\setmonofont{DejaVu Sans Mono}[Scale=0.85]}
+  {\setmonofont{Consolas}[Scale=0.85]}
+\usepackage[vietnamese]{babel}
+\usepackage[a4paper,top=2.3cm,bottom=2.3cm,left=2.7cm,right=2.2cm]{geometry}
+\usepackage{graphicx,booktabs,tabularx,array,xcolor,amsmath,float,tikz,listings,titlesec,fancyhdr,hyperref}
+\usetikzlibrary{positioning,arrows.meta}
+\definecolor{navy}{HTML}{19344F}
+\definecolor{blue}{HTML}{28618A}
+\definecolor{soft}{HTML}{F0F4F7}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=blue,pdftitle={Building an SDN Overlay with OVN}}
+\titleformat{\chapter}[hang]{\sffamily\bfseries\LARGE\color{navy}}{\thechapter.}{0.6em}{}[\vspace{3pt}\titlerule]
+\titleformat{\section}{\sffamily\bfseries\large\color{blue}}{\thesection}{0.6em}{}
+\titlespacing*{\chapter}{0pt}{0pt}{18pt}
+\raggedright
+\setlength{\emergencystretch}{3em}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\setlength{\headheight}{16pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\sffamily SDN / OVN}\fancyhead[R]{\small\sffamily Báo cáo đồ án}\fancyfoot[C]{\thepage}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{soft},breaklines=true,columns=fullflexible,keepspaces=true,frame=single,rulecolor=\color{soft},showstringspaces=false,aboveskip=8pt,belowskip=8pt}
+\newcommand{\todo}[1]{\par\noindent\textcolor{blue}{\textbf{Cần bổ sung:} #1}\par}
+\newcommand{\evidence}[3]{%
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{figures/#1}{%
+      \includegraphics[width=\linewidth,height=.60\textheight,keepaspectratio]{figures/#1}%
+    }{%
+      \fbox{\parbox{.85\linewidth}{\centering Chưa có ảnh: \texttt{\detokenize{#1}}}}%
+    }
+    \caption{#2}\label{#3}
+  \end{figure}%
+}
+\begin{document}
+\begin{titlepage}\centering
+{\sffamily\large [TÊN TRƯỜNG / KHOA]\par}
+\vspace{2.4cm}
+{\color{navy}\rule{\linewidth}{1.2pt}\par}
+\vspace{.5cm}
+{\sffamily\bfseries\Huge\color{navy} BÁO CÁO ĐỒ ÁN SDN\par}
+\vspace{.7cm}
+{\sffamily\Large Building an SDN Overlay with OVN\par}
+\vspace{.5cm}{\color{navy}\rule{\linewidth}{1.2pt}\par}
+\vspace{1.6cm}
+\begin{tabular}{rl}
+Môn học: & [Tên môn học]\\[8pt]
+Giảng viên: & [Họ và tên]\\[8pt]
+Nhóm: & [Số nhóm]\\[8pt]
+Thành viên 1: & [Họ tên -- MSSV]\\[8pt]
+Thành viên 2: & [Họ tên -- MSSV]\\[8pt]
+Thành viên 3: & [Họ tên -- MSSV]
+\end{tabular}
+\vfill
+TP. Hồ Chí Minh, 2026
+\end{titlepage}
+\tableofcontents
+\clearpage
+\input{chapters/01-introduction}
+\input{chapters/02-architecture}
+\input{chapters/03-part1}
+\input{chapters/04-part2}
+
+
+\chapter*{Tài liệu tham khảo}\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+[1] Tài liệu thực hành của giảng viên, \textit{Building an SDN Overlay with OVN}.
+
+\todo{Bổ sung tài liệu chính thức và phiên bản phần mềm đã sử dụng.}
+\appendix
+\chapter{Mã nguồn và tái tạo môi trường}
+\todo{Điền URL GitHub và Google Drive chứa OVA; đặt geneve.pcap trong thư mục captures của repository.}
+Các script được tổ chức trong \texttt{scripts/part1} và \texttt{scripts/part2}. Chạy script cấu hình chassis trên cả ba máy, sau đó chạy setup-central, setup-host1 và setup-host2 trên máy tương ứng. Kiểm tra bằng verify.sh. Sau reboot cần tạo lại network namespace; các script setup-host xóa và tạo lại workload cùng tên. Chưa xác nhận kiểm thử toàn bộ script trên bản OVA mới import.
+\end{document}

@@ -1,0 +1,33 @@
+\chapter{Cơ sở lý thuyết và mô hình hệ thống}
+\section{SDN, OpenFlow, Underlay và Overlay}
+SDN phân tách logic điều khiển mạng khỏi việc chuyển tiếp gói tin. OpenFlow biểu diễn quy tắc chuyển tiếp dưới dạng điều kiện khớp và hành động. Underlay là mạng IP kết nối các host; overlay là mạng logic được vận chuyển qua underlay bằng tunnel.
+\section{Kiến trúc OVN}
+Northbound DB lưu ý định mạng (switch, port, router, ACL). Tiến trình ovn-northd chuyển ý định thành logical flow trong Southbound DB. Mỗi ovn-controller đọc trạng thái Southbound và lập trình OpenFlow cho OVS cục bộ; OVS thực hiện chuyển tiếp trong data plane.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=7mm, every node/.style={font=\small\sffamily}, b/.style={draw=blue,fill=soft,rounded corners,minimum width=5.4cm,minimum height=8mm,align=center}, >=Stealth]
+\node[b] (nb) {Northbound DB -- Network intent};
+\node[b,below=of nb] (nd) {ovn-northd};
+\node[b,below=of nd] (sb) {Southbound DB -- Logical flows};
+\node[b,below left=10mm and -10mm of sb,minimum width=3cm] (c1) {ovn-controller\ (host1)};
+\node[b,below right=10mm and -10mm of sb,minimum width=3cm] (c2) {ovn-controller\ (host2)};
+\node[b,below=of c1,minimum width=3cm] (o1) {OVS br-int};
+\node[b,below=of c2,minimum width=3cm] (o2) {OVS br-int};
+\draw[->] (nb)--(nd);\draw[->](nd)--(sb);\draw[->](sb)--(c1);\draw[->](sb)--(c2);\draw[->](c1)--(o1);\draw[->](c2)--(o2);\draw[<->,thick,blue](o1)--node[above]{Geneve}(o2);
+\end{tikzpicture}\caption{Luồng điều khiển OVN (minh họa hai workload host).}\end{figure}
+\section{Mô hình vật lý}
+Ba máy Ubuntu sử dụng Adapter 1 NAT để truy cập Internet và Adapter 2 Host-only cho underlay 192.168.56.0/24. Mỗi VM theo yêu cầu đề bài có 2 vCPU và 2 GB RAM.
+
+\begin{tabularx}{\linewidth}{llX}\toprule Máy & Underlay IP & Vai trò\\\midrule central & 192.168.56.10 & NB/SB DB, northd, controller, gateway\\host1 & 192.168.56.11 & Chassis, vm1 và vm3\\host2 & 192.168.56.12 & Chassis, vm2 và vm4\\\bottomrule\end{tabularx}
+\section{Mô hình logic}
+\begin{tabularx}{\linewidth}{llllX}\toprule Workload & Host & Switch & IP & MAC\\\midrule vm1 & host1 & ls1 & 10.0.1.10 & \texttt{00:00:00:00:01:10}\\vm2 & host2 & ls1 & 10.0.1.20 & \texttt{00:00:00:00:01:20}\\vm3 & host1 & ls2 & 10.0.2.10 & \texttt{00:00:00:00:02:10}\\vm4 & host2 & ls2 & 10.0.2.20 & \texttt{00:00:00:00:02:20}\\\bottomrule\end{tabularx}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=8mm,every node/.style={font=\small\sffamily},b/.style={draw=blue,fill=soft,rounded corners,align=center,minimum width=3.3cm,minimum height=9mm}]
+\node[b] (out) {Outside / br-ex\\172.16.0.1};
+\node[b,below=of out] (pub) {public\\172.16.0.0/24};
+\node[b,below=of pub] (lr) {lr1\\172.16.0.100};
+\node[b,below left=13mm and 2mm of lr] (ls1) {ls1\\10.0.1.0/24};
+\node[b,below right=13mm and 2mm of lr] (ls2) {ls2\\10.0.2.0/24};
+\node[b,below=of ls1] (w1) {vm1 (host1)\\vm2 (host2)};
+\node[b,below=of ls2] (w2) {vm3 (host1)\\vm4 (host2)};
+\draw (out)--(pub)--(lr);\draw (lr)--node[above left]{10.0.1.1}(ls1);\draw (lr)--node[above right]{10.0.2.1}(ls2);\draw (ls1)--(w1);\draw (ls2)--(w2);
+\end{tikzpicture}\caption{Mô hình logic mục tiêu của toàn bộ đồ án; Part 2 mới triển khai ls1 và vm1/vm2.}\end{figure}

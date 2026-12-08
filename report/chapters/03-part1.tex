@@ -1,0 +1,121 @@
+\chapter{Part 1 -- Cài đặt và kết nối OVN}
+\section{Chuẩn bị máy ảo, cấu hình mạng và SSH}
+Nhóm sử dụng ba máy Ubuntu Server 24.04.5 LTS trên VirtualBox. Hostname và địa chỉ underlay được thiết lập theo bảng ở Chương 2. Kết nối SSH từ Windows đến từng máy bằng tài khoản sdn.
+\begin{lstlisting}
+ssh sdn@192.168.56.10
+ssh sdn@192.168.56.11
+ssh sdn@192.168.56.12
+\end{lstlisting}
+\section{Cài đặt OVN và Open vSwitch}
+Trên central:
+\begin{lstlisting}
+sudo apt update
+sudo apt install -y ovn-central ovn-host openvswitch-switch tcpdump
+sudo ovn-nbctl set-connection ptcp:6641:0.0.0.0
+sudo ovn-sbctl set-connection ptcp:6642:0.0.0.0
+sudo ss -ltnp | grep -E '6641|6642'
+\end{lstlisting}
+Trên host1 và host2:
+\begin{lstlisting}
+sudo apt update
+sudo apt install -y ovn-host openvswitch-switch tcpdump curl netcat-openbsd isc-dhcp-client
+\end{lstlisting}
+\section{Đăng ký chassis và thiết lập Geneve}
+Ví dụ trên host1, thay NAME và ENCAP\_IP tương ứng trên các máy khác:
+\begin{lstlisting}
+NAME=host1
+ENCAP_IP=192.168.56.11
+sudo systemctl stop ovn-controller
+echo "$NAME" | sudo tee /etc/openvswitch/system-id.conf
+sudo ovs-vsctl set open_vswitch . \
+ external_ids:ovn-remote=tcp:192.168.56.10:6642 \
+ external_ids:ovn-encap-type=geneve \
+ external_ids:ovn-encap-ip=$ENCAP_IP \
+ external_ids:system-id=$NAME
+sudo systemctl start ovn-controller
+\end{lstlisting}
+File system-id.conf được cập nhật để giữ định danh ổn định khi khởi động lại.
+\section{Checkpoint 1}
+
+\subsection{Kiểm tra đăng ký chassis}
+
+Trên central, thực hiện câu lệnh sau để kiểm tra
+các chassis đã đăng ký vào Southbound Database:
+
+\begin{lstlisting}
+sudo ovn-sbctl show
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]
+    {figures/part1/part1-01-chassis-registration.png}
+    \caption{Kết quả đăng ký ba chassis trong Southbound Database}
+    \label{fig:part1-chassis}
+\end{figure}
+
+Kết quả tại Hình~\ref{fig:part1-chassis} cho thấy
+cả ba chassis central, host1 và host2 đã đăng ký
+thành công vào Southbound Database.
+
+Mỗi chassis sử dụng giao thức đóng gói Geneve
+với địa chỉ IP underlay tương ứng:
+
+\begin{itemize}
+    \item central: 192.168.56.10.
+    \item host1: 192.168.56.11.
+    \item host2: 192.168.56.12.
+\end{itemize}
+
+\subsection{Kiểm tra integration bridge và Geneve tunnel}
+
+Trên host1 và host2, thực hiện câu lệnh:
+
+\begin{lstlisting}
+sudo ovs-vsctl show
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]
+    {figures/part1/part1-02-host1-geneve-tunnels.png}
+    \caption{Integration bridge và Geneve tunnels trên host1}
+    \label{fig:part1-host1-tunnels}
+\end{figure}
+
+Quan sát Hình~\ref{fig:part1-host1-tunnels},
+host1 đã được tạo integration bridge br-int
+với hai Geneve tunnel port:
+
+\begin{itemize}
+    \item Tunnel đến host2: 192.168.56.12.
+    \item Tunnel đến central: 192.168.56.10.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]
+    {figures/part1/part1-02-host2-geneve-tunnels.png}
+    \caption{Integration bridge và Geneve tunnels trên host2}
+    \label{fig:part1-host2-tunnels}
+\end{figure}
+
+Tương tự, Hình~\ref{fig:part1-host2-tunnels}
+cho thấy host2 cũng có integration bridge br-int
+và hai Geneve tunnel port:
+
+\begin{itemize}
+    \item Tunnel đến host1: 192.168.56.11.
+    \item Tunnel đến central: 192.168.56.10.
+\end{itemize}
+
+Cả hai host sử dụng Open vSwitch phiên bản 3.3.9.
+Các tunnel được cấu hình với key=flow, cho phép
+giá trị tunnel key được xác định thông qua
+các OpenFlow rules.
+
+\section{Ai tạo br-int và tunnel ports?}
+Tiến trình ovn-controller trên từng host tự cấu hình integration bridge br-int và
+các tunnel port dựa trên thông tin chassis, encapsulation và cấu hình OVS. Người
+quản trị không cần tự chạy add-br hoặc add-port để tạo các tunnel này. Đây là kết
+quả của việc chuyển trạng thái điều khiển OVN thành cấu hình dataplane cục bộ.

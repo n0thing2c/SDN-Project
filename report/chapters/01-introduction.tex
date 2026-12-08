@@ -1,0 +1,13 @@
+\chapter{Giới thiệu đề tài}
+\section{Mục tiêu và phạm vi}
+Đồ án xây dựng một mạng ảo đa host bằng Open Virtual Network (OVN). Thay vì cấu hình từng switch thủ công, nhóm khai báo mạng logic trong cơ sở dữ liệu Northbound; OVN chuyển cấu hình thành logical flow, OpenFlow rule và tunnel Geneve trên các host. Nội dung thực hành gồm năm phần: cài đặt OVN, overlay lớp 2, định tuyến và NAT, ACL phân tán, DHCP và cân bằng tải L4.
+\section{Công nghệ sử dụng}
+Ubuntu Server 24.04.5 LTS, VirtualBox, OVN, Open vSwitch (OVS), Linux network namespace, Geneve, tcpdump, Wireshark, Bash và GitHub.
+\section{Phân công công việc}
+\begin{tabularx}{\linewidth}{lX}
+\toprule Thành viên & Nhiệm vụ \\ \midrule
+1 & Part 1--2; môi trường máy ảo, script, bắt gói Geneve và phân tích MTU.\\
+2 & Part 3; logical router, gateway và NAT.\\
+3 & Part 4--5; ACL, DHCP, load balancer và ovn-trace.\\
+\bottomrule
+\end{tabularx}
