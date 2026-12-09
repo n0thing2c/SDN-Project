@@ -22,11 +22,15 @@ Thumbs.db
 # Logs
 *.log
 
-# LaTeX build intermediates
-/report/**/*.aux
-/report/**/*.out
-/report/**/*.toc
-/report/**/*.synctex.gz
-/report/**/*.fls
-/report/**/*.fdb_latexmk
-/report/**/*.xdv
+# LaTeX build output
+/report/main.aux
+/report/main.fdb_latexmk
+/report/main.fls
+/report/main.lof
+/report/main.lot
+/report/main.out
+/report/main.pdf
+/report/main.synctex
+/report/main.synctex.gz
+/report/main.toc
+/report/main.xdv

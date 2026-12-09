@@ -19,3 +19,20 @@ Which OVN feature would break with plain VXLAN?}
 OVN sử dụng Geneve thay vì VXLAN vì Geneve hỗ trợ trường Options mở rộng, cho phép lưu trữ metadata bổ sung như logical ingress port key và logical egress port key bên cạnh VNI.
 
 Những metadata này giúp duy trì ngữ cảnh xử lý gói tin giữa các chassis. Plain VXLAN không có đủ không gian để mang cùng bộ metadata, đặc biệt là logical ingress port identifier. Vì vậy, các ACL dựa trên logical ingress port sẽ không được hỗ trợ.
+
+\section{Câu 5. ACL phân tán và rủi ro vận hành}
+
+\textbf{Name one OVN feature from this lab that replaces a traditional
+network appliance, and one risk of having it distributed on every host.}
+
+ACL phân tán của OVN có thể thay thế firewall tập trung. Trong Part 4,
+OVS trên \texttt{host1} áp dụng ACL ngay tại cổng của \texttt{vm3},
+kể cả khi gói tin đến từ \texttt{vm2} trên \texttt{host2}.
+
+Một rủi ro là việc chẩn đoán sự cố phức tạp hơn vì log và trạng thái
+conntrack nằm trên các chassis xử lý gói tin. Ví dụ, khi kết nối
+TCP/2222 từ \texttt{vm2} đến \texttt{vm3} bị timeout, tùy rule đang
+áp dụng, gói có thể bị chặn tại \texttt{host2} bởi ACL
+\texttt{from-lport} hoặc tại \texttt{host1} bởi rule \texttt{web-deny}.
+Hai trường hợp có cùng biểu hiện, nên cần lần theo đường đi của gói
+để xác định điểm chặn và kiểm tra trên đúng chassis.
