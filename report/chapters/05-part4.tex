@@ -1,0 +1,129 @@
+\chapter{Part 4 – Stateful ACL và Port Group}
+
+\section{Checkpoint 4}
+
+\begin{itemize}
+    \item[-] \textbf{HTTP From vm2}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part4/part4-01-http-from-vm2.png}
+    \par\nopagebreak
+    Khi \texttt{vm2} gửi yêu cầu HTTP đến \texttt{vm3}, server trả về mã
+    \texttt{200}. Gói TCP đến cổng 80 khớp rule \texttt{allow-related}
+    cho HTTP nên được cho qua.
+
+    \item[-] \textbf{TCP 2222 from vm2}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part4/part4-02-tcp-2222-from-vm2.png}
+    \par\nopagebreak
+    Kết nối từ \texttt{vm2} đến cổng TCP/2222 của \texttt{vm3} bị timeout.
+    Gói tin không khớp ngoại lệ cho phép HTTP trên cổng 80 nên bị rule
+    \texttt{web-deny} chặn.
+
+    \item[-] \textbf{Ping from vm2}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part4/part4-03-ping-from-vm2.png}
+    \par\nopagebreak
+    \texttt{vm2} gửi hai gói ICMP Echo Request đến \texttt{vm3} và không
+    nhận được gói phản hồi nào. Kết quả mất 100\% gói phù hợp với ACL
+    chỉ cho phép ICMP đi vào \texttt{vm3} từ \texttt{vm1}.
+
+    \item[-] \textbf{Ping from vm1}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part4/part4-04-ping-from-vm1.png}
+    \par\nopagebreak
+    \texttt{vm1} nhận đủ hai gói phản hồi từ \texttt{vm3}. Gói ICMP
+    có IP nguồn \texttt{10.0.1.10} khớp rule \texttt{allow-related},
+    nên kết quả ping là 0\% mất gói.
+
+    \item[-] \textbf{vm3 → vm2 (outbound)}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part4/part4-05-outbound-vm3-to-vm2.png}
+    \par\nopagebreak
+    Khi \texttt{vm3} ping \texttt{vm2}, cả hai gói đều có phản hồi.
+    Rule \texttt{to-lport} áp dụng cho chiều đi vào cổng của \texttt{vm3},
+    nên yêu cầu do \texttt{vm3} gửi đi vẫn được cho qua.
+
+    \includegraphics[width=\linewidth]{figures/part4/part4-06-conntrack.png}
+    \par\nopagebreak
+    Conntrack ghi lại chiều \texttt{orig} và \texttt{reply} của hai luồng
+    ICMP từ \texttt{vm3} đến \texttt{vm2} và từ \texttt{vm1} đến \texttt{vm3}.
+    Với luồng do \texttt{vm3} khởi tạo, gói trả lời từ \texttt{vm2} được
+    nhận diện là phản hồi của luồng đã có nên được cho qua.
+
+    \item[-] \textbf{one \texttt{web-deny} log line}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part4/part4-07-web-deny-log.png}
+    \par\nopagebreak
+    Dòng log trên \texttt{host1} ghi \texttt{verdict=drop} và
+    \texttt{direction=to-lport}. Gói bị rule \texttt{web-deny} chặn là
+    gói TCP SYN từ \texttt{10.0.1.20} đến \texttt{10.0.2.10} tại cổng
+    đích \texttt{2222}.
+\end{itemize}
+
+\section{Question}
+
+\begin{enumerate}
+    \item \textbf{What is the difference between \texttt{from-lport} and
+    \texttt{to-lport}? Write a \texttt{from-lport} ACL on \texttt{ls1-vm2}
+    that blocks vm2 → vm3 TCP/2222 at the source.}
+
+    \textbf{Trả lời:}
+
+    from-lport lọc gói đi từ cổng nguồn vào logical switch (ingress).
+    to-lport lọc gói đi từ logical switch tới cổng đích (egress).
+
+    \texttt{from-lport} ACL ở \texttt{ls1-vm2} chặn vm2 → vm3 TCP/2222 tại nguồn:
+
+\begin{lstlisting}
+sudo ovn-nbctl acl-add ls1 from-lport 1001 \
+
+  'inport == "ls1-vm2" && ip4 && ip4.dst == 10.0.2.10 && tcp.dst == 2222' drop
+
+sudo ovn-nbctl acl-list ls1
+\end{lstlisting}
+
+    \includegraphics[width=\linewidth]{figures/part4/part4-08-from-lport-trace.png}
+
+    Kết quả \texttt{acl-list ls1} cho thấy rule \texttt{from-lport}
+    chặn gói TCP từ \texttt{ls1-vm2} đến \texttt{10.0.2.10} tại cổng
+    đích \texttt{2222}. Trong trace, stage \texttt{ls\_in\_acl\_eval}
+    đặt bit drop \texttt{reg8[17] = 1}. Stage \texttt{ls\_in\_acl\_action}
+    thực thi quyết định chặn ngay tại ingress của \texttt{ls1}, trước
+    khi gói được chuyển đến \texttt{lr1}.
+
+    \item \textbf{Why does the ACL for vm3 run on host1 even when the client (vm2)
+    is on host2? What are the advantages over a central firewall?}
+
+    \textbf{Trả lời:}
+
+    ACL của vm3 chạy trên host1 vì vm3 đang được triển khai trên host1.
+    Trong mô hình Distributed Firewall, các policy được thực thi trực tiếp
+    tại nơi VM đích đang chạy. Việc phân tán này giúp lưu lượng giữa các VM
+    đi trực tiếp mà không phải chuyển traffic qua central firewall, giúp
+    giảm độ trễ và tránh dồn phụ thuộc vào một firewall duy nhất, tăng khả
+    năng mở rộng.
+
+    \item \textbf{What is the difference between \texttt{allow} and
+    \texttt{allow-related}? Why does vm3 → vm2 still work even though there
+    is a default-deny rule on vm3's port?}
+
+    allow: Cho phép packet khớp với điều kiện ACL đi qua, nhưng không tự
+    động thiết lập cơ chế cho phép traffic chiều ngược lại.\\
+    allow-related: Cho phép packet khớp với điều kiện đi qua và tự động cho
+    phép traffic phản hồi hoặc liên quan đến kết nối đó, dựa trên
+    connection tracking (conntrack).
+
+    vm3 → vm2 vẫn hoạt động mặc dù có default-deny rule trên port của vm3
+    vì rule này được khai báo to-lport, nên chỉ áp dụng cho traffic đi vào
+    logical port của vm3. Khi vm3 gửi ICMP Echo Request đến vm2, gói tin đi
+    ra từ vm3 nên không bị chặn. Khi ICMP Echo Reply quay trở lại, nhờ
+    Connection Tracking (conntrack) nhận diện đây là traffic phản hồi
+    thuộc luồng kết nối đã được cho phép ở trên và cho qua. Do đó, kết
+    nối VM3 → VM2 vẫn hoạt động.
+\end{enumerate}

@@ -1,0 +1,75 @@
+\chapter{Part 5 – Native DHCP và L4 Load Balancer}
+
+\section{Checkpoint 5:}
+
+\begin{itemize}
+    \item \textbf{the \texttt{dhclient} output with 10.0.2.20}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part5/part5-01-dhcp-lease.png}
+    \par\nopagebreak
+    Khi \texttt{vm4} xin IP, DHCP của OVN đề xuất địa chỉ
+    \texttt{10.0.2.20} và xác nhận bằng gói \texttt{DHCPACK} từ
+    \texttt{10.0.2.1}. Dòng \texttt{bound to 10.0.2.20} cho thấy
+    \texttt{vm4} đã nhận địa chỉ.
+
+    \item \textbf{the \texttt{uniq -c} result showing both backends}
+
+    \nopagebreak
+    \includegraphics[width=\linewidth]{figures/part5/part5-02-backend-distribution.png}
+    \par\nopagebreak
+    Trong 10 lần gửi yêu cầu HTTP đến VIP \texttt{10.0.100.100:80},
+    \texttt{vm4} nhận được 5 phản hồi từ \texttt{vm1} và 5 phản hồi
+    từ \texttt{vm2}. Kết quả cho thấy cả hai backend đều nhận lưu lượng
+    qua load balancer.
+
+    \item \textbf{the conntrack lines for the VIP}
+
+    \nopagebreak
+    \includegraphics[width=.90\linewidth]{figures/part5/part5-03-vip-conntrack.png}
+    \par\nopagebreak
+    Chiều \texttt{orig} ghi đích là VIP \texttt{10.0.100.100:80},
+    còn IP nguồn ở chiều \texttt{reply} là \texttt{10.0.1.10} hoặc
+    \texttt{10.0.1.20}. Kết quả cho thấy OVN đã DNAT từng kết nối
+    từ VIP đến backend được chọn.
+\end{itemize}
+
+\section{Question}
+
+\begin{enumerate}
+    \item \textbf{Where does the IP address that DHCP hands out come from?
+    What would change if you used dynamic addresses with
+    \texttt{other\_config:subnet} on ls2?}
+
+    \textbf{Trả lời:}
+
+    OVN cấp 10.0.2.20 vì IP này đã được khai báo trong addresses của cổng
+    ls2-vm4 (lệnh \verb|sudo ovn-nbctl lsp-set-addresses ls2-vm4|
+    \verb|"00:00:00:00:02:20 10.0.2.20"|). Nếu đặt
+    \texttt{addresses=dynamic} và \texttt{other\_config:subnet=10.0.2.0/24}
+    trên ls2, OVN sẽ tự chọn một IP còn trống trong subnet, ghi vào
+    \texttt{dynamic\_addresses} của cổng rồi cấp IP đó qua DHCP.
+
+    \item \textbf{The VIP 10.0.100.100 is not on any subnet. Why does the
+    request still work? At which stage, and on which host, is the
+    destination rewritten?}
+
+    \textbf{Trả lời:}
+
+    vm4 thấy VIP nằm ngoài subnet nên gửi gói tới MAC của gateway
+    10.0.2.1. Khi gói vừa vào ls2 trên host2, stage load balancing ở
+    ingress khớp đích 10.0.100.100:80 và thực hiện DNAT sang
+    10.0.1.10:80 hoặc 10.0.1.20:80. Sau đó lr1 định tuyến theo IP
+    backend đã được thay vào.
+
+    \item \textbf{Which header fields decide which backend a connection goes
+    to? Why does one TCP connection always stay on the same backend?}
+
+    \textbf{Trả lời:}
+
+    OVN mặc định chọn backend bằng hàm hash trên 5 field gồm IP nguồn,
+    IP đích, port nguồn, port đích và protocol. Conntrack lưu ánh xạ
+    DNAT khi kết nối bắt đầu, nên các gói sau của cùng một connection
+    tiếp tục đi tới backend đã chọn. Các kết nối TCP mới có thể có port
+    nguồn khác và được đưa tới backend khác.
+\end{enumerate}
