@@ -1,0 +1,21 @@
+\chapter{Câu hỏi ôn tập}
+
+\section{Câu 3. So sánh OVN với POX}
+
+\textbf{Compare OVN with the OpenFlow controller (POX). Who writes the OpenFlow
+rules in each? Which design scales better to 1,000 hypervisors, and why?}
+
+POX là một OpenFlow controller trực tiếp tạo và cài đặt OpenFlow rules xuống các switch dựa trên logic điều khiển được lập trình.
+
+OVN là một hệ thống điều khiển mạng ảo ở mức trừu tượng cao hơn. Trong OVN, \texttt{ovn-northd} chuyển cấu hình mạng từ Northbound Database thành Logical Flows trong Southbound Database. Sau đó, \texttt{ovn-controller} trên mỗi hypervisor chuyển đổi Logical Flows thành OpenFlow rules và cài đặt chúng vào OVS cục bộ.
+
+OVN có khả năng mở rộng tốt hơn với 1.000 hypervisors nhờ kiến trúc quản lý tập trung về mặt logic nhưng xử lý điều khiển và thực thi phân tán. Điều này giúp giảm tải cho thành phần trung tâm, hạn chế bottleneck, đồng thời duy trì cấu hình và chính sách mạng nhất quán trên toàn hệ thống.
+
+\section{Câu 4. Vì sao OVN mặc định dùng Geneve?}
+
+\textbf{Why does OVN use Geneve rather than VXLAN by default?
+Which OVN feature would break with plain VXLAN?}
+
+OVN sử dụng Geneve thay vì VXLAN vì Geneve hỗ trợ trường Options mở rộng, cho phép lưu trữ metadata bổ sung như logical ingress port key và logical egress port key bên cạnh VNI.
+
+Những metadata này giúp duy trì ngữ cảnh xử lý gói tin giữa các chassis. Plain VXLAN không có đủ không gian để mang cùng bộ metadata, đặc biệt là logical ingress port identifier. Vì vậy, các ACL dựa trên logical ingress port sẽ không được hỗ trợ.
