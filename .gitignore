@@ -21,3 +21,16 @@ Thumbs.db
 
 # Logs
 *.log
+
+# LaTeX build output
+/report/main.aux
+/report/main.fdb_latexmk
+/report/main.fls
+/report/main.lof
+/report/main.lot
+/report/main.out
+/report/main.pdf
+/report/main.synctex
+/report/main.synctex.gz
+/report/main.toc
+/report/main.xdv
