@@ -1,0 +1,21 @@
+\chapter{Review Question}
+
+\setcounter{section}{4}
+\section{Tính năng thay thế thiết bị mạng truyền thống và rủi ro của mô hình phân tán}
+
+\textbf{Name one OVN feature from this lab that replaces a traditional
+network appliance, and one risk of having it distributed on every host.}
+
+\textbf{Trả lời:}
+
+ACL phân tán của OVN có thể thay thế firewall tập trung. Trong Part 4,
+OVS trên \texttt{host1} áp dụng ACL ngay tại cổng của \texttt{vm3},
+kể cả khi gói tin đến từ \texttt{vm2} trên \texttt{host2}.
+
+Một rủi ro là việc chẩn đoán sự cố phức tạp hơn vì log và trạng thái
+conntrack nằm trên các chassis xử lý gói tin. Ví dụ, khi kết nối
+TCP/2222 từ \texttt{vm2} đến \texttt{vm3} bị timeout, tùy rule đang
+áp dụng, gói có thể bị chặn tại \texttt{host2} bởi ACL
+\texttt{from-lport} hoặc tại \texttt{host1} bởi rule \texttt{web-deny}.
+Hai trường hợp có cùng biểu hiện, nên cần lần theo đường đi của gói
+để xác định điểm chặn và kiểm tra trên đúng chassis.
