@@ -1,5 +1,70 @@
 \chapter{Câu hỏi ôn tập}
 
+\section{Câu 1. Đường đi của gói ICMP từ vm2 đến 172.16.0.1}
+
+\textbf{Draw the path of one ICMP packet from vm2 to 172.16.0.1.
+Show every chassis it crosses, and where the routing, the NAT and the
+Geneve encapsulation happen.}
+
+\evidence{review/review-01-icmp-path.png}
+  {Đường đi của ICMP Echo Request qua \texttt{host2} và \texttt{central}}
+  {fig:review-icmp-path}
+
+\begin{enumerate}
+    \item \textbf{Định tuyến trên \texttt{host2}.}
+    \texttt{vm2} gửi Echo Request từ \texttt{10.0.1.20} đến
+    \texttt{172.16.0.1} qua cổng \texttt{ls1-vm2}. Vì đích nằm ngoài
+    subnet của \texttt{vm2}, gói được gửi đến gateway \texttt{10.0.1.1}
+    tại cổng \texttt{lr1-ls1}. Logical router \texttt{lr1} xử lý gói
+    ngay trên \texttt{host2} và chọn cổng ra \texttt{lr1-public}
+    vì đích thuộc mạng kết nối trực tiếp \texttt{172.16.0.0/24}.
+
+    \item \textbf{Đóng gói Geneve từ \texttt{host2} đến \texttt{central}.}
+    Cổng \texttt{lr1-public} có gateway chassis là \texttt{central}.
+    OVS trên \texttt{host2} đóng gói Geneve khi chuyển gói qua
+    \texttt{br-int}. Header IP ngoài có nguồn \texttt{192.168.56.12},
+    đích \texttt{192.168.56.10} và cổng UDP đích là \texttt{6081}.
+    Gói ICMP bên trong vẫn mang nguồn \texttt{10.0.1.20} và đích
+    \texttt{172.16.0.1}.
+
+    \item \textbf{Gỡ Geneve và thực hiện SNAT trên \texttt{central}.}
+    OVS gỡ lớp Geneve để tiếp tục xử lý gói ở \texttt{br-int}.
+    Tại cổng ra \texttt{lr1-public}, stage \texttt{lr\_out\_snat}
+    đổi IP nguồn thành \texttt{172.16.0.100}. Gói giữ nguyên IP đích
+    \texttt{172.16.0.1} và đi qua switch \texttt{public}, cổng
+    \texttt{public-localnet} và ánh xạ \texttt{physnet1:br-ex}.
+    Địa chỉ đích nằm trên \texttt{br-ex} của \texttt{central}, nơi
+    bản bắt gói trong Checkpoint 3 ghi nhận Echo Request có nguồn
+    \texttt{172.16.0.100} (Hình~\ref{fig:part3-snat-br-ex}).
+\end{enumerate}
+
+\section{Câu 2. Vai trò của cơ sở dữ liệu Northbound và Southbound}
+
+\textbf{OVN has two databases. Why does ovn-northd translate NB into SB,
+instead of each ovn-controller reading NB directly?}
+
+Northbound Database (NB) lưu cấu hình mạng ở mức khai báo, chẳng hạn
+logical switch, logical router, ACL và NAT. \texttt{ovn-northd} đọc cấu
+hình này và biên dịch thành các quy tắc khớp và xử lý gói trong bảng
+\texttt{Logical\_Flow} của Southbound Database (SB). SB cũng lưu trạng
+thái triển khai, chẳng hạn bảng \texttt{Chassis} cho biết các chassis
+đã đăng ký và bảng \texttt{Port\_Binding} cho biết cổng logic gắn vào
+chassis nào [3].
+
+Trên mỗi chassis, \texttt{ovn-controller} đọc logical flow và thông
+tin binding từ SB, kết hợp với cấu hình OVS cục bộ để tạo và cài đặt
+OpenFlow rule vào \texttt{br-int}. Ví dụ, thiết lập gateway của
+\texttt{lr1-public} được khai báo trong NB. Từ flow và binding trong SB,
+\texttt{ovn-controller} trên \texttt{host2} cài rule chuyển gói đến
+gateway chassis, còn controller trên \texttt{central} lập trình xử lý
+lưu lượng ra mạng ngoài và SNAT [2, 3].
+
+Biên dịch ở \texttt{ovn-northd} giúp các chassis dùng chung một cách
+diễn giải cấu hình mạng và tránh lặp lại công việc biên dịch NB trên
+từng host. Mỗi controller tập trung chuyển các logical flow cần thiết
+thành OpenFlow rule cho chassis của mình. Khi số chassis tăng, phần
+cài đặt rule và xử lý gói vẫn được phân tán [3].
+
 \section{Câu 3. So sánh OVN với POX}
 
 \textbf{Compare OVN with the OpenFlow controller (POX). Who writes the OpenFlow

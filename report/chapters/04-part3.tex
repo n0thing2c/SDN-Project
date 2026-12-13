@@ -1,0 +1,169 @@
+\chapter{Part 3 -- Logical Router, Gateway và NAT}
+
+Logical router \texttt{lr1} kết nối \texttt{ls1} (\texttt{10.0.1.0/24})
+với \texttt{ls2} (\texttt{10.0.2.0/24}) qua hai gateway
+\texttt{10.0.1.1} và \texttt{10.0.2.1}. Cổng \texttt{lr1-public}
+có IP \texttt{172.16.0.100/24} và được gán cho gateway chassis
+\texttt{central}. Bridge \texttt{br-ex} trên \texttt{central} mang IP
+\texttt{172.16.0.1/24}, đóng vai trò mạng ngoài mô phỏng.
+
+\section{Checkpoint 3}
+
+\evidence{part3/part3-01-nat-rules.png}
+  {Hai rule NAT của logical router \texttt{lr1}}
+  {fig:part3-nat-rules}
+
+Hình~\ref{fig:part3-nat-rules} cho thấy rule \texttt{snat} dùng IP
+\texttt{172.16.0.100} cho dải \texttt{10.0.0.0/16}. Rule
+\texttt{dnat\_and\_snat} ánh xạ floating IP \texttt{172.16.0.110}
+với IP nội bộ \texttt{10.0.1.10} của \texttt{vm1}.
+
+\subsection{SNAT khi vm2 truy cập mạng ngoài}
+
+\evidence{part3/part3-02-vm2-ping-provider.png}
+  {Kết quả ping từ \texttt{vm2} đến \texttt{172.16.0.1}}
+  {fig:part3-vm2-ping-provider}
+
+\evidence{part3/part3-03-snat-br-ex.png}
+  {Bắt gói ICMP trên \texttt{br-ex} sau SNAT}
+  {fig:part3-snat-br-ex}
+
+\texttt{vm2} (\texttt{10.0.1.20}) trên \texttt{host2} nhận đủ ba
+gói phản hồi, với tỷ lệ mất gói 0\%
+(Hình~\ref{fig:part3-vm2-ping-provider}). Trên \texttt{br-ex},
+cả ba Echo Request đến \texttt{172.16.0.1} đều có IP nguồn
+\texttt{172.16.0.100} (Hình~\ref{fig:part3-snat-br-ex}). Kết quả
+xác nhận \texttt{lr1} đã đổi địa chỉ nguồn trước khi gói ra mạng ngoài.
+Chiều về đi từ \texttt{172.16.0.1} đến \texttt{172.16.0.100}.
+Conntrack dùng ánh xạ SNAT để đổi đích về \texttt{10.0.1.20}.
+
+\subsection{DNAT từ floating IP đến vm1}
+
+\evidence{part3/part3-04-central-ping-floating-ip.png}
+  {Kết quả ping từ \texttt{central} đến floating IP \texttt{172.16.0.110}}
+  {fig:part3-central-ping-floating-ip}
+
+\evidence{part3/part3-05-dnat-br-ex.png}
+  {ICMP giữa \texttt{172.16.0.1} và floating IP ở phía mạng ngoài}
+  {fig:part3-dnat-br-ex}
+
+\evidence{part3/part3-06-dnat-vm1.png}
+  {ICMP bắt tại giao diện \texttt{vm1} sau khi đích được đổi sang IP nội bộ}
+  {fig:part3-dnat-vm1}
+
+Khi \texttt{central} ping \texttt{172.16.0.110}, cả ba gói đều có
+phản hồi (Hình~\ref{fig:part3-central-ping-floating-ip}). Trong lần bắt
+gói phía ngoài, Echo Request có đích \texttt{172.16.0.110} và Echo Reply
+có nguồn \texttt{172.16.0.110} (Hình~\ref{fig:part3-dnat-br-ex}).
+Ở lần bắt gói trong namespace \texttt{vm1} trên \texttt{host1}, Echo
+Request từ \texttt{172.16.0.1} có đích \texttt{10.0.1.10} và Echo
+Reply có nguồn \texttt{10.0.1.10} (Hình~\ref{fig:part3-dnat-vm1}).
+Hai lần bắt gói có ICMP ID khác nhau. Kết quả ở hai phía cho thấy
+\texttt{lr1} đổi đích từ floating IP sang IP của \texttt{vm1}
+ở chiều vào và khôi phục floating IP làm địa chỉ nguồn ở chiều trả lời.
+
+\section{Trả lời câu hỏi thực hành}
+
+\subsection{Câu 1. Định tuyến phân tán giữa hai subnet}
+
+\textbf{Why does the ICMP traffic from vm1 to vm3 stay local?
+What does this say about where the routing happens?}
+
+\evidence{part3/part3-07-vm1-ping-vm3.png}
+  {Ping khác subnet giữa \texttt{vm1} và \texttt{vm3} trên cùng \texttt{host1}}
+  {fig:part3-vm1-ping-vm3}
+
+\texttt{vm1} và \texttt{vm3} thuộc hai subnet và cùng nằm trên
+\texttt{host1}. \texttt{ovn-controller} cài các OpenFlow rule của
+\texttt{lr1} vào \texttt{br-int} trên máy này. Khi \texttt{vm1} gửi
+gói đến \texttt{10.0.2.10}, OVS xử lý gói qua \texttt{ls1}, định tuyến
+ở \texttt{lr1}, rồi chuyển qua \texttt{ls2} đến \texttt{vm3}.
+Cả ba gói phản hồi có TTL 63
+(Hình~\ref{fig:part3-vm1-ping-vm3}), phù hợp với một bước định tuyến.
+Toàn bộ luồng ICMP được xử lý trên \texttt{host1}.
+
+\evidence{part3/part3-08-geneve-arp-gateway.png}
+  {Gói ARP hỏi địa chỉ MAC của gateway \texttt{10.0.1.1} trong Geneve}
+  {fig:part3-geneve-arp-gateway}
+
+Bản bắt gói ở Hình~\ref{fig:part3-geneve-arp-gateway} có một ARP
+broadcast từ \texttt{10.0.1.10} hỏi địa chỉ MAC của gateway
+\texttt{10.0.1.1}. Broadcast của \texttt{ls1} có thể được chuyển
+qua Geneve đến \texttt{host2}, nơi có cổng của \texttt{vm2}.
+Với phép ping từ \texttt{vm3} trên \texttt{host1} đến \texttt{vm2}
+trên \texttt{host2}, luồng ICMP thực sự đi qua Geneve. Trích đoạn
+\texttt{tcpdump} bên dưới cho thấy Echo Request ở chiều
+\texttt{192.168.56.11} đến \texttt{192.168.56.12} và Echo Reply
+ở chiều ngược lại.
+
+\begin{lstlisting}
+192.168.56.11.4555 > 192.168.56.12.6081: Geneve, vni 0x1
+    10.0.2.10 > 10.0.1.20: ICMP echo request, id 7797, seq 1
+192.168.56.12.56626 > 192.168.56.11.6081: Geneve, vni 0x2
+    10.0.1.20 > 10.0.2.10: ICMP echo reply, id 7797, seq 1
+\end{lstlisting}
+
+\subsection{Câu 2. Đường đi của gói tin ra mạng ngoài}
+
+\textbf{vm2's outbound packet goes host2 → central inside Geneve before
+it is NATed. Why can't host2 send it out directly?}
+
+\evidence{part3/part3-09-br-ex-address.png}
+  {Địa chỉ của \texttt{br-ex} trên \texttt{central}}
+  {fig:part3-br-ex-address}
+
+Trong cấu hình của bài lab, \texttt{central} là gateway chassis của
+\texttt{lr1-public} và là nơi có ánh xạ \texttt{physnet1:br-ex} tới
+mạng ngoài mô phỏng. Hình~\ref{fig:part3-br-ex-address} cho thấy
+\texttt{br-ex} mang địa chỉ \texttt{172.16.0.1/24}. Khi \texttt{lr1}
+chọn \texttt{lr1-public} làm
+cổng ra, OVN chuyển gói từ \texttt{host2} qua Geneve đến
+\texttt{central} bằng cổng logic \texttt{cr-lr1-public}
+(\texttt{chassisredirect}).
+Tại đó, SNAT đổi IP nguồn \texttt{10.0.1.20} thành
+\texttt{172.16.0.100} trước khi gói tới \texttt{br-ex}. Cùng chassis xử lý
+gói trả lời qua trạng thái conntrack đã tạo cho chiều đi.
+
+\subsection{Câu 3. Các stage NAT và điều kiện chassis}
+
+\textbf{Which pipeline stages implement NAT? Why do they match on
+\texttt{is\_chassis\_resident(...)}?}
+
+\begin{lstlisting}
+sudo ovn-sbctl lflow-list lr1 | grep -iE 'snat|dnat'
+\end{lstlisting}
+
+
+
+\begin{table}[H]
+    \centering
+    \caption{Các stage xử lý NAT trong pipeline của \texttt{lr1}}
+    \label{tab:part3-nat-stages}
+    \small
+    \begin{tabularx}{\linewidth}{@{}llX@{}}
+        \toprule
+        \textbf{Chiều} & \textbf{Stage} & \textbf{Xử lý trong bài lab} \\
+        \midrule
+        Ingress & \texttt{lr\_in\_unsnat}
+        & Đổi IP đích của gói trả lời cho SNAT từ
+          \texttt{172.16.0.100} về \texttt{10.0.1.20}. \\
+        Ingress & \texttt{lr\_in\_dnat}
+        & Đổi IP đích từ \texttt{172.16.0.110} sang
+          \texttt{10.0.1.10} trước bước định tuyến. \\
+        Egress & \texttt{lr\_out\_undnat}
+        & Đổi IP nguồn của gói trả lời từ \texttt{10.0.1.10}
+          về floating IP \texttt{172.16.0.110}. \\
+        Egress & \texttt{lr\_out\_snat}
+        & Đổi IP nguồn của gói đi từ \texttt{10.0.1.20} sang
+          \texttt{172.16.0.100} ở cổng ra. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Điều kiện \texttt{is\_chassis\_resident("cr-lr1-public")} kiểm tra cổng
+\texttt{chassisredirect} của \texttt{lr1-public} có được gắn với chassis
+đang xử lý gói hay không. Với cấu hình này, điều kiện đúng trên
+\texttt{central}. Các flow dùng điều kiện này chỉ có hiệu lực trên
+gateway chassis. OVN cũng có thể chỉ lập trình flow NAT tương ứng trên
+gateway chassis tùy stage và phiên bản. Nhờ đó, hai chiều của luồng
+dùng cùng trạng thái conntrack tại \texttt{central} [2].
