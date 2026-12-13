@@ -23,7 +23,6 @@
 \setlength{\headheight}{16pt}
 \pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\sffamily SDN / OVN}\fancyhead[R]{\small\sffamily Báo cáo đồ án}\fancyfoot[C]{\thepage}
 \lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{soft},breaklines=true,columns=fullflexible,keepspaces=true,frame=single,rulecolor=\color{soft},showstringspaces=false,aboveskip=8pt,belowskip=8pt}
-\newcommand{\todo}[1]{\par\noindent\textcolor{blue}{\textbf{Cần bổ sung:} #1}\par}
 \newcommand{\evidence}[3]{%
   \begin{figure}[H]
     \centering
@@ -37,22 +36,29 @@
 }
 \begin{document}
 \begin{titlepage}\centering
-{\sffamily\large [TÊN TRƯỜNG / KHOA]\par}
-\vspace{2.4cm}
+{\sffamily\bfseries
+ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH\par
+TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\par
+KHOA CÔNG NGHỆ THÔNG TIN\par}
+
+\includegraphics[width=8.4cm]{figures/logo-hcmus.png}\par
+\vspace{.4cm}
+{\sffamily\bfseries\Large MẠNG MÁY TÍNH NÂNG CAO\par}
+\vspace{.9cm}
 {\color{navy}\rule{\linewidth}{1.2pt}\par}
 \vspace{.5cm}
 {\sffamily\bfseries\Huge\color{navy} BÁO CÁO ĐỒ ÁN SDN\par}
 \vspace{.7cm}
 {\sffamily\Large Building an SDN Overlay with OVN\par}
 \vspace{.5cm}{\color{navy}\rule{\linewidth}{1.2pt}\par}
-\vspace{1.6cm}
-\begin{tabular}{rl}
-Môn học: & [Tên môn học]\\[8pt]
-Giảng viên: & [Họ và tên]\\[8pt]
-Nhóm: & [Số nhóm]\\[8pt]
-Thành viên 1: & [Họ tên -- MSSV]\\[8pt]
-Thành viên 2: & [Họ tên -- MSSV]\\[8pt]
-Thành viên 3: & [Họ tên -- MSSV]
+\vspace{1cm}
+\begin{tabular}{@{}lll@{}}
+\textbf{Giảng viên:} & \multicolumn{2}{l@{}}{ThS. Lê Ngọc Sơn}\\[3pt]
+                    & \multicolumn{2}{l@{}}{ThS. Nguyễn Thanh Quân}\\[8pt]
+\textbf{Sinh viên:} & \textbf{Họ và tên} & \textbf{MSSV}\\[3pt]
+                    & Trần Nguyễn Duy Thịnh & 24127126\\[3pt]
+                    & Trần Công Hoàng Tấn & 24127237\\[3pt]
+                    & Nguyễn Hoàng Kim Ngân & 24127460
 \end{tabular}
 \vfill
 TP. Hồ Chí Minh, 2026
@@ -71,18 +77,4 @@ TP. Hồ Chí Minh, 2026
 \input{chapters/06-part5}
 \input{chapters/07-ovn-trace}
 \input{chapters/08-review-question}
-
-
-\chapter*{Tài liệu tham khảo}\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
-[1] Tài liệu thực hành của giảng viên, \textit{Building an SDN Overlay with OVN}.
-
-[2] Tài liệu OVN, \href{https://manpages.ubuntu.com/manpages/noble/man8/ovn-northd.8.html}{\textit{ovn-northd(8)}}.
-
-[3] Tài liệu OVN, \href{https://manpages.ubuntu.com/manpages/noble/man7/ovn-architecture.7.html}{\textit{ovn-architecture(7)}}.
-
-\todo{Bổ sung tài liệu chính thức và phiên bản phần mềm đã sử dụng.}
-\appendix
-\chapter{Mã nguồn và tái tạo môi trường}
-\todo{Điền URL GitHub và Google Drive chứa OVA; đặt geneve.pcap trong thư mục captures của repository.}
-Các script được tổ chức trong \texttt{scripts/part1} và \texttt{scripts/part2}. Chạy script cấu hình chassis trên cả ba máy, sau đó chạy setup-central, setup-host1 và setup-host2 trên máy tương ứng. Kiểm tra bằng verify.sh. Sau reboot cần tạo lại network namespace; các script setup-host xóa và tạo lại workload cùng tên. Chưa xác nhận kiểm thử toàn bộ script trên bản OVA mới import.
 \end{document}

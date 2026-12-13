@@ -269,6 +269,17 @@ Lưu ba output cho báo cáo.
 2. `uniq -c` hiển thị cả `served by vm1` và `served by vm2`. Số lượt mỗi backend có thể khác nhau.
 3. Conntrack có VIP `10.0.100.100` và IP backend `10.0.1.10` hoặc `10.0.1.20`, thể hiện ánh xạ DNAT.
 
+### Health check cho load balancer (tự chọn)
+
+Sau khi kiểm thử dừng HTTP server trên `vm2` với health check chưa bật, chạy script trên `central`. Script dùng `10.0.1.254` làm IP nguồn của probe, nên địa chỉ này cần còn trống trên `ls1`.
+
+```bash
+bash scripts/part5/setup-lb-health-check.sh
+sudo ovn-sbctl --columns=ip,status list Service_Monitor
+```
+
+Khi `10.0.1.10` hiện `online` và `10.0.1.20` hiện `offline`, chạy lại vòng `curl` của Checkpoint 5 trên `host2`. Mong đợi `10 served by vm1`.
+
 ## 8. OVN Trace — Phân tích gói tin bị chặn
 
 Trên `central`, chạy trace sau khi áp dụng ACL `pg_web` và trước khi thêm rule `from-lport` ở `ls1`. Lưu output đầy đủ bằng `tee`.

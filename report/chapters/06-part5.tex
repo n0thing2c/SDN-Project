@@ -18,10 +18,11 @@
     \nopagebreak
     \includegraphics[width=\linewidth]{figures/part5/part5-02-backend-distribution.png}
     \par\nopagebreak
-    Trong 10 lần gửi yêu cầu HTTP đến VIP \texttt{10.0.100.100:80},
-    \texttt{vm4} nhận được 5 phản hồi từ \texttt{vm1} và 5 phản hồi
-    từ \texttt{vm2}. Kết quả cho thấy cả hai backend đều nhận lưu lượng
-    qua load balancer.
+    Nhóm thực hiện năm đợt thử từ \texttt{vm4}, mỗi đợt gửi 10 yêu cầu
+    HTTP đến VIP \texttt{10.0.100.100:80}. Cả hai backend đều trả lời
+    trong mỗi đợt, với tổng cộng 19 phản hồi từ \texttt{vm1} và 31 phản hồi
+    từ \texttt{vm2}. Số lượt được phân bổ cho mỗi backend thay đổi giữa
+    các đợt thử.
 
     \item \textbf{the conntrack lines for the VIP}
 
@@ -34,42 +35,74 @@
     từ VIP đến backend được chọn.
 \end{itemize}
 
-\section{Question}
+\subsection{Thử nghiệm khi dừng backend vm2 (tự chọn)}
 
-\begin{enumerate}
-    \item \textbf{Where does the IP address that DHCP hands out come from?
-    What would change if you used dynamic addresses with
-    \texttt{other\_config:subnet} on ls2?}
+\textbf{Kết quả khi chưa bật health check}\par\nopagebreak
+\includegraphics[width=\linewidth]{figures/part5/part5-04-backend-failure.png}
+\par\nopagebreak
+Sau khi dừng HTTP server trên \texttt{vm2}, nhóm thử ba lần từ
+\texttt{vm4}, mỗi lần gửi 10 yêu cầu đến VIP \texttt{10.0.100.100:80}.
+Số phản hồi từ \texttt{vm1} lần lượt là 3, 6 và 4. Kết quả này phù
+hợp với việc load balancer vẫn có thể chọn backend \texttt{vm2}
+khi chưa bật health check.
 
-    \textbf{Trả lời:}
+\textbf{Cấu hình và kiểm tra trạng thái backend}\par\nopagebreak
+\includegraphics[width=\linewidth]{figures/part5/part5-05-health-check-configuration.png}
+\par\nopagebreak
+Trên \texttt{central}, nhóm gắn health check cho VIP của \texttt{lb-web},
+khai báo cổng logic của từng backend, IP nguồn \texttt{10.0.1.254} và
+MAC nguồn cho gói kiểm tra. Kết quả \texttt{Service\_Monitor} cho thấy
+\texttt{vm1} ở trạng thái \texttt{online} và \texttt{vm2} ở trạng thái
+\texttt{offline}.
 
-    OVN cấp 10.0.2.20 vì IP này đã được khai báo trong addresses của cổng
-    ls2-vm4 (lệnh \verb|sudo ovn-nbctl lsp-set-addresses ls2-vm4|
-    \verb|"00:00:00:00:02:20 10.0.2.20"|). Nếu đặt
-    \texttt{addresses=dynamic} và \texttt{other\_config:subnet=10.0.2.0/24}
-    trên ls2, OVN sẽ tự chọn một IP còn trống trong subnet, ghi vào
-    \texttt{dynamic\_addresses} của cổng rồi cấp IP đó qua DHCP.
+\textbf{Kết quả sau khi bật health check}\par\nopagebreak
+\includegraphics[width=\linewidth]{figures/part5/part5-06-health-check-result.png}
+\par\nopagebreak
+Nhóm giữ HTTP server trên \texttt{vm2} ở trạng thái dừng và lặp lại
+phép thử bốn lần. Cả 10 yêu cầu trong mỗi lần đều nhận phản hồi
+\texttt{served by vm1}. Kết quả cho thấy OVN chỉ chọn backend còn
+hoạt động cho các kết nối mới.
 
-    \item \textbf{The VIP 10.0.100.100 is not on any subnet. Why does the
-    request still work? At which stage, and on which host, is the
-    destination rewritten?}
+\section{Trả lời câu hỏi thực hành}
 
-    \textbf{Trả lời:}
+\subsection{Câu 1. Nguồn địa chỉ IP do DHCP cấp}
 
-    vm4 thấy VIP nằm ngoài subnet nên gửi gói tới MAC của gateway
-    10.0.2.1. Khi gói vừa vào ls2 trên host2, stage load balancing ở
-    ingress khớp đích 10.0.100.100:80 và thực hiện DNAT sang
-    10.0.1.10:80 hoặc 10.0.1.20:80. Sau đó lr1 định tuyến theo IP
-    backend đã được thay vào.
+\textbf{Where does the IP address that DHCP hands out come from?
+What would change if you used dynamic addresses with
+\texttt{other\_config:subnet} on ls2?}
 
-    \item \textbf{Which header fields decide which backend a connection goes
-    to? Why does one TCP connection always stay on the same backend?}
+\textbf{Trả lời:}
 
-    \textbf{Trả lời:}
+OVN cấp 10.0.2.20 vì IP này đã được khai báo trong addresses của cổng
+ls2-vm4 (lệnh \verb|sudo ovn-nbctl lsp-set-addresses ls2-vm4|
+\verb|"00:00:00:00:02:20 10.0.2.20"|). Nếu đặt
+\texttt{addresses=dynamic} và \texttt{other\_config:subnet=10.0.2.0/24}
+trên ls2, OVN sẽ tự chọn một IP còn trống trong subnet, ghi vào
+\texttt{dynamic\_addresses} của cổng rồi cấp IP đó qua DHCP.
 
-    OVN mặc định chọn backend bằng hàm hash trên 5 field gồm IP nguồn,
-    IP đích, port nguồn, port đích và protocol. Conntrack lưu ánh xạ
-    DNAT khi kết nối bắt đầu, nên các gói sau của cùng một connection
-    tiếp tục đi tới backend đã chọn. Các kết nối TCP mới có thể có port
-    nguồn khác và được đưa tới backend khác.
-\end{enumerate}
+\subsection{Câu 2. Xử lý VIP nằm ngoài subnet}
+
+\textbf{The VIP 10.0.100.100 is not on any subnet. Why does the
+request still work? At which stage, and on which host, is the
+destination rewritten?}
+
+\textbf{Trả lời:}
+
+vm4 thấy VIP nằm ngoài subnet nên gửi gói tới MAC của gateway
+10.0.2.1. Khi gói vừa vào ls2 trên host2, stage load balancing ở
+ingress khớp đích 10.0.100.100:80 và thực hiện DNAT sang
+10.0.1.10:80 hoặc 10.0.1.20:80. Sau đó lr1 định tuyến theo IP
+backend đã được thay vào.
+
+\subsection{Câu 3. Cách chọn backend và duy trì kết nối TCP}
+
+\textbf{Which header fields decide which backend a connection goes
+to? Why does one TCP connection always stay on the same backend?}
+
+\textbf{Trả lời:}
+
+OVN mặc định chọn backend bằng hàm hash trên 5 field gồm IP nguồn,
+IP đích, port nguồn, port đích và protocol. Conntrack lưu ánh xạ
+DNAT khi kết nối bắt đầu, nên các gói sau của cùng một connection
+tiếp tục đi tới backend đã chọn. Các kết nối TCP mới có thể có port
+nguồn khác và được đưa tới backend khác.
